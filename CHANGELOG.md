@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **`canvas comments` reads the comments on a canvas**: `slackcli canvas comments <canvas-id|url>` prints a canvas's comment threads, oldest first, each with its replies, and supports `--limit`, `--json` and `--fields`. Slack has no API for canvas comments, so it reads the hidden conversation that holds them, whose ID is the canvas ID with `F` swapped for `C`; this is undocumented Slack behaviour (#501)
+- **Update a draft and overwrite one with `--replace`**: `messages update-draft --draft-id <id> --message <text>` (or `--message-file`) replaces the text of an unsent draft in place and keeps its channel or thread, and `messages draft --replace` overwrites the draft already in that channel or thread instead of failing with `attached_draft_exists`. Browser session tokens only; `update-draft` takes `--json` (`{ draft_id, channel_id }`) and `--dry-run`
+- **Files on a draft with `--file`**: `messages draft --recipient-id C0123456789 --message "Before and after" --file ./before.png --file ./after.png` attaches local files to an unsent draft, so a screenshot rides with the text and a human sends it from Slack
+  - Repeatable, up to 10 files (Slack's limit for one message); each is uploaded first, in the order given, and the file ids go on the draft (`file_ids` in the `--json` output)
+  - The upload is private: it is completed without a channel, so nothing is shared until the draft is sent. Missing, empty or non-regular paths, a repeated path and more than 10 files are refused before any upload; `--dry-run` runs the same checks and reports each file's name and size
+  - `update-draft --file` and `draft --replace --file` replace the draft's files; without `--file` the draft now keeps the files it has, where an update used to clear them. `send-draft` still refuses a draft that carries files
 
 ### Fixed
 - **`auth login-auto` keeps the Slack session in its browser profile**: after capturing tokens, SlackCLI asked the browser to quit and then sent it SIGTERM straight away. On Chrome 158 that signal discarded the cookies written during the run, so the next `login-auto` showed Slack's sign-in page again and a `--headless` refresh failed. A browser that accepts the quit request now gets up to 5 seconds to exit on its own before any signal is sent (#569)
