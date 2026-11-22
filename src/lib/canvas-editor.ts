@@ -546,10 +546,18 @@ async function locateCellByScrolling(
     }
     // Quip mounts more content in one large batch only once the container actually reaches its
     // scroll boundary, not incrementally as the boundary is approached; shorter settle windows
-    // after the jump were tried live and the batch had not landed yet, so 1500ms is empirical, not
-    // an arbitrary round number.
-    await sleep(1500);
-    stabilized = step.scrollHeightBeforeJump === previousScrollHeight && step.cellCount === previousCellCount;
+    // after the jump were tried live and the batch had not landed yet. 3000ms, raised from 1500ms
+    // on 2026-11-22: the 50KB Sprint 118 canvas still had zero cells mounted 1.5s after the jump,
+    // the next reading repeated zero, and the search concluded the row was absent while the
+    // document was simply still loading.
+    await sleep(3000);
+    // A zero cell count is never evidence the document has ended: a cold canvas route renders the
+    // file browser first, whose scroll container is not the document, so two jumps can report no
+    // cells while the editor is still loading. Only a mounted batch can prove the bottom.
+    stabilized =
+      step.cellCount > 0 &&
+      step.scrollHeightBeforeJump === previousScrollHeight &&
+      step.cellCount === previousCellCount;
     previousScrollHeight = step.scrollHeightBeforeJump;
     previousCellCount = step.cellCount;
   }
