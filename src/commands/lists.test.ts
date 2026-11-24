@@ -368,7 +368,7 @@ describe('lists', () => {
       expect(update).toHaveLength(1);
       expect(update[0].params.list_id).toBe('F0123456789');
       expect(update[0].params.cells).toEqual([
-        { row_id: 'Rec0000000001', column_id: 'Col08D8KZF8KT', link: [{ originalUrl: 'https://acme.atlassian.net/browse/F22-9' }] },
+        { row_id: 'Rec0000000001', column_id: 'Col08D8KZF8KT', link: [{ original_url: 'https://acme.atlassian.net/browse/F22-9' }] },
         { row_id: 'Rec0000000001', column_id: 'Col08CM0QPGA1', rich_text: [{ type: 'rich_text', elements: [{ type: 'rich_text_section', elements: [{ type: 'text', text: 'v2.39.5' }] }] }] },
         { row_id: 'Rec0000000001', column_id: 'Col081M87B4F5', select: ['done'] },
         { row_id: 'Rec0000000001', column_id: 'Col081MARJBUJ', select: ['bug'] },

@@ -361,7 +361,7 @@ export function formatComment(c: ListCommentOut): string {
 // Writing cells (lists.cells.update). Payload per cell, as the web client
 // sends it: { row_id, column_id, <type>: [...] }, with text as rich_text
 // blocks, select as option values, user as user IDs and link as
-// [{ originalUrl }]. An empty array clears the cell.
+// [{ original_url }] (reads come back as originalUrl). An empty array clears the cell.
 // ---------------------------------------------------------------------------
 
 export interface FieldAssignment {
@@ -432,7 +432,7 @@ export async function buildCell(
       if (raw !== '' && !/^https?:\/\/\S+$/i.test(raw)) {
         throw new InvalidInputError(`${column.name} takes an http(s) URL, got "${raw}"`);
       }
-      return { ...base, link: raw === '' ? [] : [{ originalUrl: raw }] };
+      return { ...base, link: raw === '' ? [] : [{ original_url: raw }] };
     }
     default:
       throw new InvalidInputError(
