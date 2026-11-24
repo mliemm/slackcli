@@ -1,7 +1,11 @@
 import { Command } from 'commander';
 import ora from 'ora';
 import { getAuthenticatedClient } from '../lib/auth.ts';
-import { warning, writeJson, writeText } from '../lib/formatter.ts';
+import { success, warning, writeJson, writeText } from '../lib/formatter.ts';
+import { buildPreview, DRY_RUN_DESCRIPTION, DRY_RUN_FLAG, emitDryRun } from '../lib/dry-run.ts';
+import { resolveMessageText } from '../lib/message-input.ts';
+import { resolveIdentifier } from '../lib/name-resolver.ts';
+import { withMentions } from './messages.ts';
 import { applyFields, fieldsOption, FIELDS_DESCRIPTION, FIELDS_FLAG } from '../lib/json-fields.ts';
 import { describeCommand, type CommandHelp } from '../lib/help.ts';
 import { failCommand } from '../lib/command-errors.ts';
@@ -10,7 +14,14 @@ import { workspaceMismatchWarning } from '../lib/slack-url-parser.ts';
 import type { SlackClient } from '../lib/slack-client.ts';
 import {
   attachmentIdsOf,
+  buildCell,
   checkFilters,
+  commentChannelOf,
+  findColumn,
+  formatComment,
+  isCommentRoot,
+  parseAssignment,
+  toCommentOut,
   formatItemRow,
   formatRecord,
   matchesFilters,
@@ -18,6 +29,7 @@ import {
   parseListTarget,
   toRecordOut,
   userIdsOf,
+  valueText,
   type ListColumn,
   type ListContext,
   type ListFilter,
@@ -60,7 +72,73 @@ const HELP = {
     notes: [
       LIST_ARG_NOTE,
       'The record comes from the link\'s record_id, or --record, which wins. One of them is required.',
-      'The record\'s comment count and comments are not available; thread_ts is the ts of its comment thread.',
+      'comment_count is the number of replies in the record\'s comment thread (see "lists comments"); ' +
+        'thread_ts is the ts of that thread.',
+    ],
+  },
+  comments: {
+    summary: 'Read the comments on a list record',
+    fields: 'each item of comments',
+    browserOnly: true,
+    description:
+      'Print the comments on one list item, oldest first: author, time (UTC+8), text and attached file ' +
+      'names. The "A comment was added" Slackbot root of the thread is skipped.',
+    examples: [
+      'slackcli lists comments "https://acme.slack.com/lists/T0123456789/F0123456789?record_id=Rec0123456789"',
+      'slackcli lists comments F0123456789 --record Rec0123456789 --json',
+    ],
+    json:
+      '{ list: { id, title }, record_id, thread_ts, comment_count, comments: [{ ts, time, time_utc8, user, author, ' +
+      'text, files: [{ id, name, permalink }], permalink }] }.',
+    notes: [
+      LIST_ARG_NOTE,
+      'The record comes from the link\'s record_id, or --record, which wins. One of them is required.',
+      'Comments are the replies of a thread in the conversation whose ID is the list ID with C for F.',
+    ],
+  },
+  comment: {
+    summary: 'Add a comment to a list record',
+    browserOnly: true,
+    dryRun: true,
+    description:
+      'Add a comment to one list item. By default it creates an unsent draft in the item\'s comment thread, ' +
+      'for a human to review and send in Slack. With --send it posts the comment at once.',
+    examples: [
+      'slackcli lists comment F0123456789 --record Rec0123456789 --message "Fixed in v2.39.5"',
+      'slackcli lists comment "https://acme.slack.com/lists/T0123456789/F0123456789?record_id=Rec0123456789" --message-file ./note.md',
+      'slackcli lists comment F0123456789 --record Rec0123456789 --message "Done" --send',
+      'slackcli lists comment F0123456789 --record Rec0123456789 --message "Note" --json',
+    ],
+    json: '{ channel_id, thread_ts, draft_id } for a draft, { channel_id, thread_ts, ts } with --send.',
+    notes: [
+      LIST_ARG_NOTE,
+      'Give --message or --message-file (- reads standard input). The text goes through the same ' +
+        'conversion as "messages draft" and "messages send": @mentions, links, lists and code.',
+      'Every record has a comment thread, so the first comment on an item works like any other.',
+    ],
+  },
+  set: {
+    summary: 'Set field values on a list record',
+    browserOnly: true,
+    dryRun: true,
+    description:
+      'Change columns of one list item by column name: a link (URL), text, a select (option label, ' +
+      'with or without its emoji; several comma separated for a multi select) or a user (@handle, ' +
+      'name or user ID; several comma separated). An empty value (Column=) clears the cell.',
+    examples: [
+      'slackcli lists set F0123456789 --record Rec0123456789 --field "Jira=https://acme.atlassian.net/browse/F22-1"',
+      'slackcli lists set "https://acme.slack.com/lists/T0123456789/F0123456789?record_id=Rec0123456789" --field "Status=In progress" --field "Assignee=@alice"',
+      'slackcli lists set F0123456789 --record Rec0123456789 --field "Version=v2.39.5" --dry-run',
+      'slackcli lists set F0123456789 --record Rec0123456789 --field "Jira=" --json',
+    ],
+    json: '{ list: { id, title }, record_id, changes: [{ column, before, after }] }.',
+    notes: [
+      LIST_ARG_NOTE,
+      '--field Column=Value is repeatable and the column is matched case-insensitively. The first = splits.',
+      'Link columns take a plain URL (no display text). An option that does not exist is an error listing ' +
+        'the valid options. Other column types (dates, numbers, checkboxes, attachments) are not supported.',
+      'All fields are checked before anything is written, then sent in one call. The result shows each ' +
+        'value before and after, read back from Slack.',
     ],
   },
   items: {
@@ -127,6 +205,27 @@ function warnOnWorkspaceMismatch(client: SlackClient, workspace: string | undefi
   if (message) warning(message);
 }
 
+// The replies in a record's comment thread, or undefined when they cannot be read.
+async function countComments(client: SlackClient, listId: string, threadTs: string | undefined): Promise<number | undefined> {
+  if (!threadTs) return undefined;
+  try {
+    const response = await client.getConversationReplies(commentChannelOf(listId), threadTs, { limit: 1 });
+    const root = (response.messages ?? []).find((m: any) => m.ts === threadTs);
+    return root?.reply_count ?? 0;
+  } catch {
+    return undefined;
+  }
+}
+
+// The target of a record command: a list and a record, from the link or --record.
+function recordTarget(listArg: string, options: { record?: string }) {
+  const target = parseListTarget(listArg, options.record);
+  if (!target.recordId) {
+    throw new InvalidInputError('Give a record: a link with ?record_id=Rec... or --record Rec...');
+  }
+  return { ...target, recordId: target.recordId };
+}
+
 export function createListsCommand(): Command {
   const lists = describeCommand(new Command('lists'), HELP.group);
 
@@ -157,6 +256,7 @@ export function createListsCommand(): Command {
           nameFiles(client, attachmentIdsOf(record)),
         ]);
         const out = toRecordOut(record, { columns, users, files });
+        out.comment_count = await countComments(client, target.listId, record.thread_ts);
         const listInfo = { id: target.listId, title: response.list?.title };
         spinner.succeed(`${listInfo.title ?? 'List'}: ${out.title ?? record.id}`);
 
@@ -247,6 +347,182 @@ export function createListsCommand(): Command {
         writeText('\n' + lines.join('\n'));
       } catch (err: any) {
         failCommand(err, { json: options.json, spinner, context: 'Failed to list items' });
+      }
+    });
+
+  describeCommand(lists.command('comments'), HELP.comments)
+    .argument('<list>', 'List ID or list link')
+    .option('--record <id>', 'Record ID (Rec...); overrides the link\'s record_id')
+    .option('--workspace <id|name>', 'Workspace to use')
+    .option('--json', 'Output in JSON format', false)
+    .option(FIELDS_FLAG, FIELDS_DESCRIPTION)
+    .action(async (listArg, options) => {
+      const spinner = ora('Fetching comments...').start();
+      try {
+        const fields = fieldsOption(options);
+        const target = recordTarget(listArg, options);
+        const client = await getAuthenticatedClient(options.workspace);
+        warnOnWorkspaceMismatch(client, target.workspace);
+
+        const { record, list } = await client.getListRecord(target.listId, target.recordId);
+        if (!record) throw new NotFoundError(`Record ${target.recordId} not found in list ${target.listId}`);
+        const threadTs: string | undefined = record.thread_ts;
+        const messages: any[] = [];
+        if (threadTs) {
+          let cursor: string | undefined;
+          do {
+            const page = await client.getConversationReplies(commentChannelOf(target.listId), threadTs, { cursor, limit: 200 });
+            messages.push(...(page.messages ?? []));
+            cursor = page.response_metadata?.next_cursor || undefined;
+          } while (cursor);
+        }
+        const replies = messages.filter((m) => !isCommentRoot(m, threadTs ?? ''));
+        const users = await nameUsers(client, [...new Set(replies.map((m) => m.user).filter(Boolean))]);
+        const comments = replies
+          .sort((a, b) => Number(a.ts) - Number(b.ts))
+          .map((m) => toCommentOut(m, target.listId, threadTs!, users, client.workspaceHost));
+        spinner.succeed(comments.length === 0 ? 'No comments' : `Found ${comments.length} comments`);
+
+        if (options.json) {
+          writeJson(applyFields('lists comments', {
+            list: { id: target.listId, title: list?.title },
+            record_id: target.recordId,
+            thread_ts: threadTs ?? null,
+            comment_count: comments.length,
+            comments,
+          }, fields));
+          return;
+        }
+        if (comments.length > 0) writeText('\n' + comments.map(formatComment).join('\n\n'));
+      } catch (err: any) {
+        failCommand(err, { json: options.json, spinner, context: 'Failed to read comments' });
+      }
+    });
+
+  describeCommand(lists.command('comment'), HELP.comment)
+    .argument('<list>', 'List ID or list link')
+    .option('--record <id>', 'Record ID (Rec...); overrides the link\'s record_id')
+    .option('--message <text>', 'Comment text')
+    .option('--message-file <path>', 'Read the comment text from a UTF-8 file, or stdin with -')
+    .option('--send', 'Post the comment now instead of creating a draft', false)
+    .option('--workspace <id|name>', 'Workspace to use')
+    .option('--json', 'Output in JSON format', false)
+    .option(DRY_RUN_FLAG, DRY_RUN_DESCRIPTION, false)
+    .action(async (listArg, options) => {
+      const spinner = ora(options.send ? 'Sending comment...' : 'Creating draft...').start();
+      try {
+        const target = recordTarget(listArg, options);
+        if (options.message !== undefined && options.messageFile !== undefined) {
+          throw new InvalidInputError('Give --message or --message-file, not both');
+        }
+        let message = await resolveMessageText(options);
+        const client = await getAuthenticatedClient(options.workspace);
+        warnOnWorkspaceMismatch(client, target.workspace);
+        const { record } = await client.getListRecord(target.listId, target.recordId);
+        if (!record) throw new NotFoundError(`Record ${target.recordId} not found in list ${target.listId}`);
+        if (!record.thread_ts) {
+          throw new InvalidInputError('This record has no comment thread yet; add the first comment in Slack.');
+        }
+        const channel = commentChannelOf(target.listId);
+        message = await withMentions(client, message, spinner);
+
+        if (options.dryRun) {
+          spinner.stop();
+          emitDryRun(
+            await buildPreview(client, options.send ? 'post list comment' : 'create list comment draft',
+              { kind: 'channel', id: channel }, { thread_ts: record.thread_ts, text: message }),
+            options.json,
+          );
+          return;
+        }
+
+        if (options.send) {
+          const response = await client.postMessage(channel, message, { thread_ts: record.thread_ts });
+          spinner.succeed('Comment sent successfully!');
+          if (options.json) writeJson({ channel_id: channel, thread_ts: record.thread_ts, ts: response.ts });
+          else success(`Comment timestamp: ${response.ts}`);
+          return;
+        }
+        const response = await client.createDraft(channel, message, { thread_ts: record.thread_ts });
+        spinner.succeed('Draft created successfully!');
+        if (options.json) {
+          writeJson({ channel_id: channel, thread_ts: record.thread_ts, draft_id: response.draft.id });
+        } else {
+          success(`Draft ID: ${response.draft.id} (review and send it in Slack, or "messages send-draft")`);
+        }
+      } catch (err: any) {
+        failCommand(err, { json: options.json, spinner, context: 'Failed to add comment' });
+      }
+    });
+
+  describeCommand(lists.command('set'), HELP.set)
+    .argument('<list>', 'List ID or list link')
+    .option('--record <id>', 'Record ID (Rec...); overrides the link\'s record_id')
+    .option('--field <Column=Value>', 'Column and its new value (repeatable; Column= clears it)',
+      (value: string, previous: string[] = []) => [...previous, value])
+    .option('--workspace <id|name>', 'Workspace to use')
+    .option('--json', 'Output in JSON format', false)
+    .option(DRY_RUN_FLAG, DRY_RUN_DESCRIPTION, false)
+    .action(async (listArg, options) => {
+      const spinner = ora('Reading record...').start();
+      try {
+        const target = recordTarget(listArg, options);
+        const assignments = (options.field ?? []).map(parseAssignment);
+        if (assignments.length === 0) throw new InvalidInputError('Give at least one --field Column=Value');
+        const client = await getAuthenticatedClient(options.workspace);
+        warnOnWorkspaceMismatch(client, target.workspace);
+
+        const info = await client.getListRecord(target.listId, target.recordId);
+        if (!info.record) throw new NotFoundError(`Record ${target.recordId} not found in list ${target.listId}`);
+        const columns = columnsOf(info.list);
+        const view = async (record: any) => {
+          const users = await nameUsers(client, userIdsOf(record, columns));
+          return toRecordOut(record, { columns, users });
+        };
+        const before = await view(info.record);
+
+        const resolveUsers = async (refs: string[]) => {
+          const ids: string[] = [];
+          for (const ref of refs) {
+            const handle = /^[UW][A-Z0-9]{6,}$/.test(ref) || ref.startsWith('@') || ref.includes('@') ? ref : `@${ref}`;
+            ids.push(await resolveIdentifier(client, handle, handle, 'user', '--field'));
+          }
+          return ids;
+        };
+        const cells = [];
+        const picked: Array<{ column: string }> = [];
+        for (const a of assignments) {
+          const column = findColumn(columns, a.column);
+          if (column.is_primary_column) throw new InvalidInputError(`${column.name} is the item title; set it in Slack`);
+          cells.push(await buildCell(target.recordId, column, a.value, resolveUsers));
+          picked.push({ column: column.name });
+        }
+
+        if (options.dryRun) {
+          spinner.stop();
+          emitDryRun(
+            await buildPreview(client, 'set list fields', { kind: 'list_record', id: target.recordId },
+              { list_id: target.listId, cells }),
+            options.json,
+          );
+          return;
+        }
+
+        spinner.text = 'Updating record...';
+        await client.updateListCells(target.listId, cells);
+        spinner.text = 'Reading back...';
+        const after = await view((await client.getListRecord(target.listId, target.recordId)).record);
+        const valueOf = (rec: ListRecordOut, column: string) => rec.fields.find((f) => f.column === column)?.value ?? null;
+        const changes = picked.map(({ column }) => ({ column, before: valueOf(before, column), after: valueOf(after, column) }));
+        spinner.succeed(`Updated ${before.title ?? target.recordId}`);
+
+        if (options.json) {
+          writeJson({ list: { id: target.listId, title: info.list?.title }, record_id: target.recordId, changes });
+          return;
+        }
+        writeText('\n' + changes.map((c) => `${c.column}: ${valueText(c.before) || '(empty)'} -> ${valueText(c.after) || '(empty)'}`).join('\n'));
+      } catch (err: any) {
+        failCommand(err, { json: options.json, spinner, context: 'Failed to set fields' });
       }
     });
 

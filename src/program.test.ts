@@ -13,6 +13,9 @@ import { createProgram } from './program.ts';
 const BROWSER_ONLY = new Set([
   'slackcli lists read',
   'slackcli lists items',
+  'slackcli lists comments',
+  'slackcli lists comment',
+  'slackcli lists set',
   'slackcli messages list-drafts',
   'slackcli messages draft',
   'slackcli messages update-draft',
@@ -43,6 +46,8 @@ const STANDARD_ONLY = new Set([
 // Every command that writes to Slack takes --dry-run (#328). A new write
 // command belongs here; commands that only change local state do not.
 const SLACK_WRITES = new Set([
+  'slackcli lists comment',
+  'slackcli lists set',
   'slackcli canvas create',
   'slackcli canvas edit',
   'slackcli messages send',

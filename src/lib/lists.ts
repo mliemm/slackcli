@@ -180,6 +180,8 @@ export interface ListRecordOut {
   updated: string | null;
   updated_by: string | null;
   thread_ts?: string;
+  /** Replies in the record's comment thread; absent when it could not be read. */
+  comment_count?: number;
   fields: ListFieldOut[];
 }
 
@@ -272,6 +274,7 @@ export function formatRecord(rec: ListRecordOut, listTitle: string | undefined):
   lines.push(`Record ${rec.id}${listTitle ? ` in "${listTitle}"` : ''}`);
   lines.push('');
   // The title is the heading; do not repeat its column.
+  if (rec.comment_count !== undefined) lines.push(`Comments: ${rec.comment_count}`);
   const titleAt = rec.fields.findIndex((f) => f.value === rec.title);
   for (const [i, field] of rec.fields.entries()) {
     if (i === titleAt) continue;
@@ -289,4 +292,151 @@ export function formatItemRow(rec: ListRecordOut, keyColumns: string[]): string 
     return text === '' ? '-' : text.replace(/\s+/g, ' ');
   });
   return `${rec.id}  ${(rec.title ?? '(untitled)').replace(/\s+/g, ' ')}${cells.length ? `  | ${cells.join(' | ')}` : ''}`;
+}
+
+// ---------------------------------------------------------------------------
+// Comments. A list item's comments are the replies of a thread in the
+// conversation whose ID is the list file ID with C instead of F; the thread
+// root is the record's thread_ts (a Slackbot "A comment was added" message).
+// ---------------------------------------------------------------------------
+
+/** The conversation holding a list's item comments. */
+export function commentChannelOf(listId: string): string {
+  return `C${listId.slice(1)}`;
+}
+
+const UTC8_MS = 8 * 3600 * 1000;
+
+/** "2026-11-24 16:07 (UTC+8)" for a Slack ts (seconds since the epoch). */
+export function formatUtc8(ts: string): string {
+  const d = new Date(Number.parseFloat(ts) * 1000 + UTC8_MS);
+  return `${d.toISOString().slice(0, 16).replace('T', ' ')} (UTC+8)`;
+}
+
+export interface ListCommentOut {
+  ts: string;
+  time: string;
+  time_utc8: string;
+  user: string | null;
+  author: string;
+  text: string;
+  files: Array<{ id: string; name: string | null; permalink: string | null }>;
+  permalink: string;
+}
+
+/** A thread reply as a comment. The text is empty in `text` for rich or file-only comments, so blocks are read. */
+export function toCommentOut(message: any, listId: string, threadTs: string, users: Map<string, string>, workspace?: string): ListCommentOut {
+  const blockText = richTextToPlain(message.blocks);
+  const text = (blockText || message.text || '').trim();
+  const channel = commentChannelOf(listId);
+  return {
+    ts: message.ts,
+    time: new Date(Number.parseFloat(message.ts) * 1000).toISOString(),
+    time_utc8: formatUtc8(message.ts),
+    user: message.user ?? null,
+    author: message.user ? (users.get(message.user) ?? message.user) : (message.username ?? message.bot_id ?? 'unknown'),
+    text,
+    files: (message.files ?? []).filter((f: any) => f.mode !== 'tombstone').map((f: any) => ({
+      id: f.id,
+      name: f.name ?? f.title ?? null,
+      permalink: f.permalink ?? null,
+    })),
+    permalink: `https://${workspace ? `${workspace}.slack.com` : 'slack.com'}/archives/${channel}/p${message.ts.replace('.', '')}?thread_ts=${threadTs}&cid=${channel}`,
+  };
+}
+
+/** True for the Slackbot root of a record's comment thread. */
+export function isCommentRoot(message: any, threadTs: string): boolean {
+  return message.ts === threadTs;
+}
+
+export function formatComment(c: ListCommentOut): string {
+  const lines = [`${c.author}  ${c.time_utc8}`];
+  if (c.text) lines.push(...c.text.split('\n').map((l) => `  ${l}`));
+  for (const f of c.files) lines.push(`  [file] ${f.name ?? f.id}${f.permalink ? ` (${f.permalink})` : ''}`);
+  return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Writing cells (lists.cells.update). Payload per cell, as the web client
+// sends it: { row_id, column_id, <type>: [...] }, with text as rich_text
+// blocks, select as option values, user as user IDs and link as
+// [{ originalUrl }]. An empty array clears the cell.
+// ---------------------------------------------------------------------------
+
+export interface FieldAssignment {
+  column: string;
+  value: string;
+}
+
+/** Parse "Column=Value"; unlike a filter the value may be empty (clears the cell). */
+export function parseAssignment(input: string): FieldAssignment {
+  const at = input.indexOf('=');
+  if (at <= 0) throw new InvalidInputError(`Invalid --field "${input}": use Column=Value (Column= clears it)`);
+  return { column: input.slice(0, at).trim(), value: input.slice(at + 1).trim() };
+}
+
+export function findColumn(columns: ListColumn[], name: string): ListColumn {
+  const column = columns.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (!column) {
+    throw new InvalidInputError(`The list has no column "${name}". Columns: ${columns.map((c) => c.name).join(', ')}`);
+  }
+  return column;
+}
+
+const stripEmoji = (label: string) => label.replace(/^(?::[a-z0-9_+-]+:\s*)+/i, '').trim().toLowerCase();
+
+/** Option values for one or several (comma separated) labels; a label matches with or without its emoji, or by value. */
+export function resolveSelect(column: ListColumn, raw: string): string[] {
+  const choices = column.options?.choices ?? [];
+  const multi = column.options?.format === 'multi_select';
+  const wanted = raw === '' ? [] : multi ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [raw];
+  return wanted.map((item) => {
+    const lower = item.toLowerCase();
+    const hit = choices.find((c) => c.label.toLowerCase() === lower || stripEmoji(c.label) === lower || c.value.toLowerCase() === lower);
+    if (!hit) {
+      throw new InvalidInputError(
+        `"${item}" is not an option of ${column.name}. Options: ${choices.map((c) => c.label).join(', ')}`,
+      );
+    }
+    return hit.value;
+  });
+}
+
+export function textBlocks(text: string): unknown[] {
+  if (text === '') return [];
+  return [{
+    type: 'rich_text',
+    elements: [{ type: 'rich_text_section', elements: [{ type: 'text', text }] }],
+  }];
+}
+
+/** The cell for one assignment. `resolveUsers` turns names/handles/IDs into user IDs. */
+export async function buildCell(
+  rowId: string,
+  column: ListColumn,
+  raw: string,
+  resolveUsers: (refs: string[]) => Promise<string[]>,
+): Promise<Record<string, unknown>> {
+  const base = { row_id: rowId, column_id: column.id };
+  switch (column.type) {
+    case 'text':
+      return { ...base, rich_text: textBlocks(raw) };
+    case 'select':
+      return { ...base, select: resolveSelect(column, raw) };
+    case 'user': {
+      const refs = raw === '' ? [] : raw.split(',').map((s) => s.trim()).filter(Boolean);
+      return { ...base, user: await resolveUsers(refs) };
+    }
+    case 'link': {
+      if (raw !== '' && !/^https?:\/\/\S+$/i.test(raw)) {
+        throw new InvalidInputError(`${column.name} takes an http(s) URL, got "${raw}"`);
+      }
+      return { ...base, link: raw === '' ? [] : [{ originalUrl: raw }] };
+    }
+    default:
+      throw new InvalidInputError(
+        `Cannot set ${column.name}: columns of type ${column.type} are not supported (text, select, user and link are)`,
+      );
+  }
 }

@@ -548,7 +548,7 @@ function resolveTargetArg(
 
 // Plain @handle / @FirstName / @U… mentions in the text become real mentions;
 // names that match nobody (or more than one person) stay plain text, with a warning.
-async function withMentions(client: SlackClient, message: string, spinner: ReturnType<typeof ora>): Promise<string> {
+export async function withMentions(client: SlackClient, message: string, spinner: ReturnType<typeof ora>): Promise<string> {
   const previous = spinner.text;
   let result;
   try {

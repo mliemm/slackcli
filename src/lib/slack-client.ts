@@ -1543,6 +1543,14 @@ export class SlackClient {
     return this.request('lists.records.list', params);
   }
 
+  // Set cells of list records (browser auth only; lists.cells.update, the call
+  // the web client makes when a field is edited). Each cell is { row_id,
+  // column_id, <typed value> }; see buildCell() in lists.ts. A write.
+  async updateListCells(listId: string, cells: Array<Record<string, unknown>>): Promise<any> {
+    this.requireBrowserAuth(LISTS_AUTH_MESSAGE);
+    return this.request('lists.cells.update', { list_id: listId, cells });
+  }
+
   // Get file info (used to get canvas download URL)
   async getFileInfo(fileId: string): Promise<any> {
     return this.request('files.info', { file: fileId });
