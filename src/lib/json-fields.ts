@@ -29,6 +29,8 @@ export const FIELDS_LIST_KEYS = {
   'emoji list': 'emoji',
   'files info': null,
   'files read': null,
+  'lists items': 'items',
+  'lists read': 'record',
   'messages list-drafts': 'drafts',
   'messages list-scheduled': 'scheduled_messages',
   'saved list': 'items',

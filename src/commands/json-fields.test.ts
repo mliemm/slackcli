@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import type { Command } from 'commander';
 import * as authLib from '../lib/auth.ts';
 import { FIELDS_LIST_KEYS } from '../lib/json-fields.ts';
+import listFixture from '../lib/fixtures/slack-list-feedback.json';
 import { createCanvasCommand } from './canvas.ts';
 import { createConversationsCommand } from './conversations.ts';
 import { createEmojiCommand } from './emoji.ts';
 import { createFilesCommand } from './files.ts';
+import { createListsCommand } from './lists.ts';
 import { createMessagesCommand } from './messages.ts';
 import { createSavedCommand } from './saved.ts';
 import { createSearchCommand } from './search.ts';
@@ -21,6 +23,7 @@ const factories: Record<string, () => Command> = {
   conversations: createConversationsCommand,
   emoji: createEmojiCommand,
   files: createFilesCommand,
+  lists: createListsCommand,
   messages: createMessagesCommand,
   saved: createSavedCommand,
   search: createSearchCommand,
@@ -77,8 +80,12 @@ const ANSWERS: Record<string, unknown> = {
       size: 5,
       url_private: 'https://files.slack.com/files-pri/T0123456789-F0123456789/notes.txt',
       permalink: 'https://acme.slack.com/files/U0123456789/F0123456789/notes.txt',
+      // Only a list has this; `lists items` reads its columns from here.
+      list_metadata: listFixture.list.list_metadata,
     },
   },
+  getListRecord: { ok: true, list: listFixture.list, record: listFixture.records[0] },
+  listRecords: { ok: true, records: listFixture.records, response_metadata: { next_cursor: 'CUR2' } },
   downloadFile: '<h1>Notes</h1><p>hello</p>',
   lookupCanvasSections: { ok: true, sections: [{ id: 'temp:C:abc123' }, { id: 'temp:C:def456' }] },
   listCanvases: { ok: true, files: [{ id: 'F0123456789', title: 'Notes', created: 1712345678, size: 5, permalink: 'p' }] },
@@ -255,6 +262,8 @@ describe('--fields, in process', () => {
     'emoji get': ['party'],
     'files info': ['F0123456789'],
     'files read': ['F0123456789'],
+    'lists items': ['F0123456789'],
+    'lists read': ['F0123456789', '--record', 'Rec0000000001'],
     'search channels': ['deploy'],
     'search messages': ['deploy'],
     'search people': ['alice'],
@@ -279,6 +288,8 @@ describe('--fields, in process', () => {
     'emoji list': 'name',
     'files info': 'id',
     'files read': 'content',
+    'lists items': 'id',
+    'lists read': 'id',
     'messages list-drafts': 'draft_id',
     'messages list-scheduled': 'scheduled_message_id',
     'saved list': 'type',

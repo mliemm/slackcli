@@ -1,0 +1,697 @@
+{
+ "list": {
+  "id": "F0123456789",
+  "title": "Feedback tracker",
+  "list_metadata": {
+   "schema": [
+    {
+     "id": "Col08201K6X4H",
+     "name": "Feedback",
+     "key": "name",
+     "type": "text",
+     "is_primary_column": true
+    },
+    {
+     "id": "Col081PRV2VKN",
+     "name": "Details",
+     "key": "details",
+     "type": "text",
+     "is_primary_column": false
+    },
+    {
+     "id": "Col081MARJBUJ",
+     "name": "Type",
+     "key": "type",
+     "type": "select",
+     "is_primary_column": false,
+     "options": {
+      "choices": [
+       {
+        "value": "bug",
+        "label": ":bug: Bug",
+        "color": "indigo"
+       },
+       {
+        "value": "Opt7IZNS0FU",
+        "label": ":pray: Request",
+        "color": "blue"
+       },
+       {
+        "value": "pain_point",
+        "label": ":broken_heart: Pain point",
+        "color": "pink"
+       },
+       {
+        "value": "design_notes",
+        "label": ":pencil: Design note",
+        "color": "orange"
+       },
+       {
+        "value": "praise",
+        "label": ":heart: Praise",
+        "color": "green"
+       },
+       {
+        "value": "idea",
+        "label": ":bulb: Idea",
+        "color": "purple"
+       },
+       {
+        "value": "other",
+        "label": "Other",
+        "color": "gray"
+       }
+      ],
+      "format": "single_select"
+     }
+    },
+    {
+     "id": "Col082A4T7E8G",
+     "name": "Severity",
+     "key": "severity",
+     "type": "select",
+     "is_primary_column": false,
+     "options": {
+      "choices": [
+       {
+        "value": "high",
+        "label": "High",
+        "color": "pink"
+       },
+       {
+        "value": "medium",
+        "label": "Medium",
+        "color": "purple"
+       },
+       {
+        "value": "low",
+        "label": "Low",
+        "color": "gray"
+       }
+      ]
+     }
+    },
+    {
+     "id": "Col081EN3RPPG",
+     "name": "Reporter",
+     "key": "created_by",
+     "type": "created_by",
+     "is_primary_column": false,
+     "options": {}
+    },
+    {
+     "id": "Col081JF87P6H",
+     "name": "Date submitted",
+     "key": "date_submitted",
+     "type": "created_time",
+     "is_primary_column": false
+    },
+    {
+     "id": "Col0816QFP86T",
+     "name": "Assignee",
+     "key": "assignee",
+     "type": "user",
+     "is_primary_column": false
+    },
+    {
+     "id": "Col081M87B4F5",
+     "name": "Status",
+     "key": "status",
+     "type": "select",
+     "is_primary_column": false,
+     "options": {
+      "choices": [
+       {
+        "value": "new",
+        "label": "New",
+        "color": "gray"
+       },
+       {
+        "value": "not_started",
+        "label": "Not started",
+        "color": "indigo"
+       },
+       {
+        "value": "in_progress",
+        "label": "In progress",
+        "color": "purple"
+       },
+       {
+        "value": "blocked",
+        "label": "Blocked",
+        "color": "pink"
+       },
+       {
+        "value": "done",
+        "label": "Done",
+        "color": "green"
+       },
+       {
+        "value": "backlog",
+        "label": "Backlog",
+        "color": "brown"
+       }
+      ],
+      "default_value": "new",
+      "default_value_typed": {
+       "select": [
+        "new"
+       ]
+      }
+     }
+    },
+    {
+     "id": "Col082A2TQR7D",
+     "name": "Environment",
+     "key": "Col08279VGK6Z",
+     "type": "select",
+     "is_primary_column": false,
+     "options": {
+      "choices": [
+       {
+        "value": "Opt5NGA5FXB",
+        "label": "Feat",
+        "color": "purple"
+       },
+       {
+        "value": "OptHK3NL3R9",
+        "label": "Development",
+        "color": "gray"
+       },
+       {
+        "value": "OptLPZU8CYR",
+        "label": "Staging",
+        "color": "pink"
+       },
+       {
+        "value": "OptP7Q67NFS",
+        "label": "Preprod",
+        "color": "orange"
+       },
+       {
+        "value": "OptPJO3MW69",
+        "label": "Production",
+        "color": "orange"
+       }
+      ],
+      "format": "multi_select",
+      "default_value": "OptPJO3MW69",
+      "default_value_typed": {
+       "select": [
+        "OptPJO3MW69"
+       ]
+      }
+     }
+    },
+    {
+     "id": "Col08279XJF9B",
+     "name": "Browser",
+     "key": "Col082CLG6J76",
+     "type": "select",
+     "is_primary_column": false,
+     "options": {
+      "choices": [
+       {
+        "value": "OptOZICLBAO",
+        "label": "Chrome",
+        "color": "gray"
+       },
+       {
+        "value": "OptCP5OHTHI",
+        "label": "Safari",
+        "color": "purple"
+       },
+       {
+        "value": "OptCVV7DFYB",
+        "label": "Edge",
+        "color": "brown"
+       },
+       {
+        "value": "OptR1F13EDU",
+        "label": "Firefox",
+        "color": "purple"
+       },
+       {
+        "value": "OptUCJB2CVM",
+        "label": "Opera",
+        "color": "brown"
+       }
+      ],
+      "format": "multi_select",
+      "default_value": "OptOZICLBAO",
+      "default_value_typed": {
+       "select": [
+        "OptOZICLBAO"
+       ]
+      }
+     }
+    },
+    {
+     "id": "Col082NRQ42PK",
+     "name": "Message",
+     "key": "Col082A5GCM9Q",
+     "type": "message",
+     "is_primary_column": false
+    },
+    {
+     "id": "Col08B06T5RV5",
+     "name": "Last edited time",
+     "key": "Col08B84892MC",
+     "type": "last_edited_time",
+     "is_primary_column": false
+    },
+    {
+     "id": "Col08CM0QPGA1",
+     "name": "Version",
+     "key": "Col08CSB9V43W",
+     "type": "text",
+     "is_primary_column": false,
+     "options": {
+      "format": "text"
+     }
+    },
+    {
+     "id": "Col08D8KZF8KT",
+     "name": "Jira",
+     "key": "Col08CFDAT49M",
+     "type": "link",
+     "is_primary_column": false
+    },
+    {
+     "id": "Col0B0A1VCWNR",
+     "name": "Attachments",
+     "key": "Col0B17MXJ7CG",
+     "type": "attachment",
+     "is_primary_column": false
+    }
+   ]
+  }
+ },
+ "users": {
+  "U0000000001": "Alice Example",
+  "U0000000002": "Bob Example",
+  "U0000000003": "Carol Example",
+  "U0000000004": "Dan Example"
+ },
+ "records": [
+  {
+   "id": "Rec0000000001",
+   "list_id": "F0123456789",
+   "date_created": 1795419082,
+   "created_by": "U0000000001",
+   "updated_by": "U0000000002",
+   "fields": [
+    {
+     "key": "status",
+     "value": "in_progress",
+     "select": [
+      "in_progress"
+     ],
+     "column_id": "Col081M87B4F5"
+    },
+    {
+     "key": "type",
+     "value": "bug",
+     "select": [
+      "bug"
+     ],
+     "column_id": "Col081MARJBUJ"
+    },
+    {
+     "key": "details",
+     "value": "[{\"type\": \"rich_text\", \"block_id\": \"b\", \"elements\": [{\"type\": \"rich_text_section\", \"elements\": [{\"type\": \"text\", \"text\": \"Sample details for plain. Second sentence.\"}]}]}]",
+     "text": "Sample details for plain. Second sentence.",
+     "rich_text": [
+      {
+       "type": "rich_text",
+       "block_id": "b",
+       "elements": [
+        {
+         "type": "rich_text_section",
+         "elements": [
+          {
+           "type": "text",
+           "text": "Sample details for plain. Second sentence."
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "column_id": "Col081PRV2VKN"
+    },
+    {
+     "key": "name",
+     "value": "[{\"type\": \"rich_text\", \"block_id\": \"b\", \"elements\": [{\"type\": \"rich_text_section\", \"elements\": [{\"type\": \"text\", \"text\": \"Sample title plain\"}]}]}]",
+     "text": "Sample title plain",
+     "rich_text": [
+      {
+       "type": "rich_text",
+       "block_id": "b",
+       "elements": [
+        {
+         "type": "rich_text_section",
+         "elements": [
+          {
+           "type": "text",
+           "text": "Sample title plain"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "column_id": "Col08201K6X4H"
+    },
+    {
+     "key": "Col082CLG6J76",
+     "value": "OptOZICLBAO",
+     "select": [
+      "OptOZICLBAO"
+     ],
+     "column_id": "Col08279XJF9B"
+    },
+    {
+     "key": "Col08279VGK6Z",
+     "value": "OptPJO3MW69",
+     "select": [
+      "OptPJO3MW69"
+     ],
+     "column_id": "Col082A2TQR7D"
+    },
+    {
+     "key": "severity",
+     "value": "medium",
+     "select": [
+      "medium"
+     ],
+     "column_id": "Col082A4T7E8G"
+    },
+    {
+     "key": "created_by",
+     "value": "U0000000001",
+     "user": [
+      "U0000000001"
+     ],
+     "column_id": "Col081EN3RPPG"
+    },
+    {
+     "key": "date_submitted",
+     "value": 1795419082,
+     "timestamp": [
+      1795419082
+     ],
+     "column_id": "Col081JF87P6H"
+    },
+    {
+     "key": "Col08B84892MC",
+     "value": 1795429479,
+     "timestamp": [
+      1795429479
+     ],
+     "column_id": "Col08B06T5RV5"
+    }
+   ],
+   "thread_ts": "1700000000.000000",
+   "updated_timestamp": "1795429479",
+   "position": "5000000046.01786"
+  },
+  {
+   "id": "Rec0000000002",
+   "list_id": "F0123456789",
+   "date_created": 1777300480,
+   "created_by": "U0000000003",
+   "updated_by": "U0000000002",
+   "fields": [
+    {
+     "key": "assignee",
+     "value": "U0000000002",
+     "user": [
+      "U0000000002"
+     ],
+     "column_id": "Col0816QFP86T"
+    },
+    {
+     "key": "status",
+     "value": "done",
+     "select": [
+      "done"
+     ],
+     "column_id": "Col081M87B4F5"
+    },
+    {
+     "key": "type",
+     "value": "bug",
+     "select": [
+      "bug"
+     ],
+     "column_id": "Col081MARJBUJ"
+    },
+    {
+     "key": "details",
+     "value": "[{\"type\": \"rich_text\", \"block_id\": \"b\", \"elements\": [{\"type\": \"rich_text_section\", \"elements\": [{\"type\": \"text\", \"text\": \"Sample details for full. Second sentence.\"}]}]}]",
+     "text": "Sample details for full. Second sentence.",
+     "rich_text": [
+      {
+       "type": "rich_text",
+       "block_id": "b",
+       "elements": [
+        {
+         "type": "rich_text_section",
+         "elements": [
+          {
+           "type": "text",
+           "text": "Sample details for full. Second sentence."
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "column_id": "Col081PRV2VKN"
+    },
+    {
+     "key": "name",
+     "value": "[{\"type\": \"rich_text\", \"block_id\": \"b\", \"elements\": [{\"type\": \"rich_text_section\", \"elements\": [{\"type\": \"text\", \"text\": \"Sample title full\"}]}]}]",
+     "text": "Sample title full",
+     "rich_text": [
+      {
+       "type": "rich_text",
+       "block_id": "b",
+       "elements": [
+        {
+         "type": "rich_text_section",
+         "elements": [
+          {
+           "type": "text",
+           "text": "Sample title full"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "column_id": "Col08201K6X4H"
+    },
+    {
+     "key": "Col082CLG6J76",
+     "value": "OptOZICLBAO",
+     "select": [
+      "OptOZICLBAO"
+     ],
+     "column_id": "Col08279XJF9B"
+    },
+    {
+     "key": "Col08279VGK6Z",
+     "value": "OptPJO3MW69",
+     "select": [
+      "OptPJO3MW69"
+     ],
+     "column_id": "Col082A2TQR7D"
+    },
+    {
+     "key": "severity",
+     "value": "medium",
+     "select": [
+      "medium"
+     ],
+     "column_id": "Col082A4T7E8G"
+    },
+    {
+     "key": "Col08CFDAT49M",
+     "value": "{\"originalUrl\": \"https://acme.atlassian.net/browse/F22-1\", \"attachment\": {}, \"displayAsUrl\": false}",
+     "link": [
+      {
+       "originalUrl": "https://acme.atlassian.net/browse/F22-1",
+       "attachment": {},
+       "displayAsUrl": false
+      }
+     ],
+     "column_id": "Col08D8KZF8KT"
+    },
+    {
+     "key": "created_by",
+     "value": "U0000000003",
+     "user": [
+      "U0000000003"
+     ],
+     "column_id": "Col081EN3RPPG"
+    },
+    {
+     "key": "date_submitted",
+     "value": 1777300480,
+     "timestamp": [
+      1777300480
+     ],
+     "column_id": "Col081JF87P6H"
+    },
+    {
+     "key": "Col08B84892MC",
+     "value": 1777871946,
+     "timestamp": [
+      1777871946
+     ],
+     "column_id": "Col08B06T5RV5"
+    },
+    {
+     "key": "Col082A5GCM9Q",
+     "value": "https://acme.slack.com/archives/C0123456789/p1700000000000100",
+     "message": [
+      {
+       "value": "https://acme.slack.com/archives/C0123456789/p1700000000000100",
+       "channel_id": "C0123456789",
+       "ts": "1700000000.000100"
+      }
+     ],
+     "column_id": "Col082NRQ42PK"
+    }
+   ],
+   "thread_ts": "1700000000.000001",
+   "updated_timestamp": "1777871946",
+   "position": "1777300480"
+  },
+  {
+   "id": "Rec0000000003",
+   "list_id": "F0123456789",
+   "date_created": 1795494804,
+   "created_by": "U0000000004",
+   "updated_by": "U0000000004",
+   "fields": [
+    {
+     "key": "status",
+     "value": "new",
+     "select": [
+      "new"
+     ],
+     "column_id": "Col081M87B4F5"
+    },
+    {
+     "key": "details",
+     "value": "[{\"type\": \"rich_text\", \"block_id\": \"b\", \"elements\": [{\"type\": \"rich_text_section\", \"elements\": [{\"type\": \"text\", \"text\": \"Sample details for att. Second sentence.\"}]}]}]",
+     "text": "Sample details for att. Second sentence.",
+     "rich_text": [
+      {
+       "type": "rich_text",
+       "block_id": "b",
+       "elements": [
+        {
+         "type": "rich_text_section",
+         "elements": [
+          {
+           "type": "text",
+           "text": "Sample details for att. Second sentence."
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "column_id": "Col081PRV2VKN"
+    },
+    {
+     "key": "name",
+     "value": "[{\"type\": \"rich_text\", \"block_id\": \"b\", \"elements\": [{\"type\": \"rich_text_section\", \"elements\": [{\"type\": \"text\", \"text\": \"Sample title att\"}]}]}]",
+     "text": "Sample title att",
+     "rich_text": [
+      {
+       "type": "rich_text",
+       "block_id": "b",
+       "elements": [
+        {
+         "type": "rich_text_section",
+         "elements": [
+          {
+           "type": "text",
+           "text": "Sample title att"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "column_id": "Col08201K6X4H"
+    },
+    {
+     "key": "Col082CLG6J76",
+     "value": "OptOZICLBAO",
+     "select": [
+      "OptOZICLBAO"
+     ],
+     "column_id": "Col08279XJF9B"
+    },
+    {
+     "key": "Col08279VGK6Z",
+     "value": "OptPJO3MW69",
+     "select": [
+      "OptPJO3MW69"
+     ],
+     "column_id": "Col082A2TQR7D"
+    },
+    {
+     "key": "severity",
+     "value": "medium",
+     "select": [
+      "medium"
+     ],
+     "column_id": "Col082A4T7E8G"
+    },
+    {
+     "key": "Col0B17MXJ7CG",
+     "value": "F0000000001",
+     "attachment": [
+      "F0000000001"
+     ],
+     "column_id": "Col0B0A1VCWNR"
+    },
+    {
+     "key": "created_by",
+     "value": "U0000000004",
+     "user": [
+      "U0000000004"
+     ],
+     "column_id": "Col081EN3RPPG"
+    },
+    {
+     "key": "date_submitted",
+     "value": 1795494804,
+     "timestamp": [
+      1795494804
+     ],
+     "column_id": "Col081JF87P6H"
+    },
+    {
+     "key": "Col08B84892MC",
+     "value": 1795494804,
+     "timestamp": [
+      1795494804
+     ],
+     "column_id": "Col08B06T5RV5"
+    }
+   ],
+   "thread_ts": "1700000000.000002",
+   "updated_timestamp": "1795494804",
+   "position": "5000000049.16428"
+  }
+ ],
+ "next_cursor": "CURSOR123"
+}

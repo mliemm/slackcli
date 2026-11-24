@@ -396,6 +396,7 @@ export const SCHEDULED_MESSAGES_AUTH_MESSAGE =
 
 // The refusal of the canvases.* calls on browser session tokens: Slack answers
 // them with `not_allowed_token_type` (tested on #431 with an xoxc/xoxd session).
+export const LISTS_AUTH_MESSAGE = 'Reading Slack Lists requires browser authentication';
 export const CANVAS_AUTH_MESSAGE =
   'This canvas command requires a standard Slack app token (xoxb or xoxp); ' +
   'browser session tokens cannot use Slack\'s canvases API';
@@ -1522,6 +1523,24 @@ export class SlackClient {
   async editCanvas(canvasId: string, change: CanvasChange): Promise<void> {
     this.requireStandardAuth(CANVAS_AUTH_MESSAGE);
     await this.request('canvases.edit', { canvas_id: canvasId, changes: JSON.stringify([change]) });
+  }
+
+  // One record of a list, with the list file (and its column schema) alongside
+  // (browser auth only; Slack's web client method lists.records.info).
+  async getListRecord(listId: string, recordId: string): Promise<any> {
+    this.requireBrowserAuth(LISTS_AUTH_MESSAGE);
+    return this.request('lists.records.info', { list_id: listId, id: recordId });
+  }
+
+  // One page of a list's records (browser auth only; lists.records.list).
+  // The page's cursor is response_metadata.next_cursor. Records carry no
+  // column schema: it comes from getFileInfo(listId).list_metadata.schema.
+  async listRecords(listId: string, options: { limit?: number; cursor?: string } = {}): Promise<any> {
+    this.requireBrowserAuth(LISTS_AUTH_MESSAGE);
+    const params: Record<string, any> = { list_id: listId };
+    if (options.limit) params.limit = options.limit;
+    if (options.cursor) params.cursor = options.cursor;
+    return this.request('lists.records.list', params);
   }
 
   // Get file info (used to get canvas download URL)
