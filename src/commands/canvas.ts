@@ -203,7 +203,7 @@ const HELP = {
       '--occurrence picks the Nth match when the anchor text is not unique.',
       'Needs a browser session profile that is signed in; --headless only works when it already is.',
       'Edits immediately, with no confirmation prompt and no --dry-run, then polls the canvas for up to ' +
-        'about 18 seconds to confirm the edit persisted.',
+        'about 15 seconds to confirm the edit persisted.',
     ],
   },
 } satisfies Record<string, CommandHelp>;
@@ -649,7 +649,7 @@ export function createCanvasCommand(): Command {
     .requiredOption('--row-anchor <text>', 'Exact text of an existing cell that identifies the target row')
     .option(
       '--occurrence <n>',
-      'Which match to use when --row-anchor text is not unique in the canvas, 1-indexed in top-to-bottom document order among rows where --column-offset actually resolves to a real cell (default: 1, the first such match). A row whose anchor text matches but is too narrow for --column-offset fails with an out of range error unless --skip-narrow-rows is set, which skips it without counting it. Run "canvas sections --contains-text" first to check how many matches exist before assuming 1 is correct.',
+      'Which match to use when --row-anchor text is not unique in the canvas, 1-indexed in top-to-bottom document order among rows where --column-offset actually resolves to a real cell (default: 1, the first such match). A row whose anchor text matches but is too narrow for --column-offset fails with an out of range error unless --skip-narrow-rows is set, which skips it without counting it. Run "canvas sections --contains" first to check how many matches exist before assuming 1 is correct.',
       '1'
     )
     .option(
