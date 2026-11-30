@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import {
+  canvasImageMarkdown,
   confirmedOutputPath,
   createFilesCommand,
   extractedFileContent,
@@ -23,10 +24,11 @@ function longOptions(name: string): string[] {
 }
 
 describe('files command', () => {
-  it('exposes info, read, and download with one required file input', () => {
+  it('exposes info, read, upload and download; the readers take one required file input', () => {
     expect(createFilesCommand().commands.map((command) => command.name())).toEqual([
       'info',
       'read',
+      'upload',
       'download',
     ]);
     for (const name of ['info', 'read', 'download']) {
@@ -42,6 +44,16 @@ describe('files command', () => {
     expect(longOptions('read')).toContain('--json');
     expect(longOptions('read')).toContain('--raw');
     expect(longOptions('download')).toContain('--output');
+  });
+
+  it('takes one or more paths on upload, with --json and --dry-run', () => {
+    expect(subcommand('upload')?.registeredArguments.map((argument) => ({
+      name: argument.name(),
+      required: argument.required,
+      variadic: argument.variadic,
+    }))).toEqual([{ name: 'paths', required: true, variadic: true }]);
+    expect(longOptions('upload')).toContain('--json');
+    expect(longOptions('upload')).toContain('--dry-run');
   });
 
   it('puts --yes on download, the only subcommand that writes to disk', () => {
@@ -310,5 +322,17 @@ describe('files read --json failures (#326)', () => {
     const error = await read({ ok: true });
     expect(error).toEqual({ code: 'not_found', message: 'File not found', retryable: false });
     expect(stdout).toBe('');
+  });
+});
+
+describe('canvasImageMarkdown', () => {
+  it('builds the canvas image line from the name and permalink', () => {
+    expect(canvasImageMarkdown('shot.png', 'https://acme.slack.com/files/U1/F1/shot.png'))
+      .toBe('![shot.png](https://acme.slack.com/files/U1/F1/shot.png)');
+  });
+
+  it('drops square brackets from the name so the alt text cannot end early', () => {
+    expect(canvasImageMarkdown('a[1].png', 'https://acme.slack.com/files/U1/F1/a1.png'))
+      .toBe('![a1.png](https://acme.slack.com/files/U1/F1/a1.png)');
   });
 });

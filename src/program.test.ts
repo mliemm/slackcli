@@ -46,6 +46,7 @@ const STANDARD_ONLY = new Set([
 // Every command that writes to Slack takes --dry-run (#328). A new write
 // command belongs here; commands that only change local state do not.
 const SLACK_WRITES = new Set([
+  'slackcli files upload',
   'slackcli lists comment',
   'slackcli lists set',
   'slackcli canvas create',

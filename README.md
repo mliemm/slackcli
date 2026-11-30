@@ -385,6 +385,7 @@ slackcli canvas edit F1234567890 --operation insert_at_end --markdown-file ./mor
 slackcli files info F1234567890
 slackcli files read F1234567890              # email plain_text or original text
 slackcli files download F1234567890 --output ./report.pdf
+slackcli files upload ./shot.png             # prints ![shot.png](permalink) for a canvas
 slackcli update check                        # is there a newer version?
 slackcli update                              # install it
 slackcli logs show --last 1                  # redacted diagnostic log of the last run

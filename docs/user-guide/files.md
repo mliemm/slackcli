@@ -1,7 +1,8 @@
-# Inspect, read and download Slack files
+# Inspect, read, download and upload Slack files
 
-`slackcli files` inspects metadata, prints textual content, and downloads
-Slack-hosted files. Every command accepts a file ID or Slack file URL.
+`slackcli files` inspects metadata, prints textual content, downloads
+Slack-hosted files, and uploads local files for canvases. Every command except
+`files upload` accepts a file ID or Slack file URL.
 
 `files info` and `files read` take [`--fields`](scripting.md#keeping-output-small---fields-and---limit) with
 `--json` to print only the fields you name (`files info F1234567890 --json --fields id,name,size`).
@@ -112,3 +113,43 @@ request. Use `--workspace <id|name>` to select the matching workspace.
 
 Private `files.slack.com` URLs do not identify their workspace, so SlackCLI
 cannot provide a workspace-mismatch warning for those URLs.
+
+## `files upload`
+
+```bash
+slackcli files upload ./screenshot.png
+slackcli files upload ./bug-1.png ./bug-2.png --json
+slackcli files upload ./screenshot.png --dry-run
+```
+
+Uploads local files without sharing them in any conversation and prints one
+canvas image line per file:
+
+```text
+![screenshot.png](https://myteam.slack.com/files/U123/F1234567890/screenshot.png)
+```
+
+Put that line in canvas Markdown (`canvas create`, `canvas edit`, or any canvas
+tool) to show the image in the canvas. Embedding it shares the file into that
+canvas, the same way dropping an image into the canvas editor does. The line also
+works inside a table cell. Until it is embedded or shared, the file is visible
+only to you.
+
+Every path is checked first: a missing or empty file means nothing is uploaded.
+Works with browser and standard authentication (standard tokens need
+`files:write`).
+
+JSON output has this shape:
+
+```json
+{
+  "files": [
+    {
+      "id": "F1234567890",
+      "name": "screenshot.png",
+      "permalink": "https://myteam.slack.com/files/U123/F1234567890/screenshot.png",
+      "markdown": "![screenshot.png](https://myteam.slack.com/files/U123/F1234567890/screenshot.png)"
+    }
+  ]
+}
+```

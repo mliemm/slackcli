@@ -191,6 +191,18 @@ standalone canvases, so there `--channel` is needed, and each channel can hold
 only one canvas tab; Slack's refusal is reported as `permission_denied`. The new canvas
 ID is in the success line on stderr and in `canvas_id` under `--json`.
 
+### Images
+
+A canvas shows an image from a Slack file. Upload local images with
+[`files upload`](files.md#files-upload), which prints a
+`![name](permalink)` line per file, and put those lines in the Markdown,
+including inside a table cell:
+
+```bash
+slackcli files upload ./bug-1.png
+# ![bug-1.png](https://myteam.slack.com/files/U123/F1234567890/bug-1.png)
+```
+
 ## `canvas edit`
 
 Apply one change to a canvas, through Slack's `canvases.edit` (it takes exactly

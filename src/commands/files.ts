@@ -13,11 +13,13 @@ import { describeCommand, type CommandHelp } from '../lib/help.ts';
 import { confirmWrite } from './usergroups.ts';
 import { failCommand } from '../lib/command-errors.ts';
 import { CliError, InvalidInputError, NotFoundError } from '../lib/cli-errors.ts';
+import { checkUploadFile } from '../lib/slack-client.ts';
+import { buildPreview, DRY_RUN_DESCRIPTION, DRY_RUN_FLAG, emitDryRun } from '../lib/dry-run.ts';
 
 // --help content, kept apart from the command chains below (#324).
 const HELP = {
   group: {
-    summary: 'Inspect, read and download Slack files',
+    summary: 'Inspect, read, download and upload Slack files',
     description:
       'Show a file\'s metadata, print a textual file, or download the original bytes. ' +
       'Every command takes a file ID (F...) or a Slack file URL. For canvases, "slackcli canvas read" converts to Markdown.',
@@ -51,6 +53,26 @@ const HELP = {
     ],
     json: '{ id, name, title, mimetype, source, content } - source is plain_text or original.',
     notes: ['<file-id-or-url> takes a file ID (F...) or a Slack file URL.'],
+  },
+  upload: {
+    summary: 'Upload files and print canvas image lines',
+    dryRun: true,
+    description:
+      'Upload one or more local files without sharing them in any conversation, then print one ' +
+      '![name](permalink) line per file. Paste a line into canvas Markdown (canvas create, canvas edit, ' +
+      'or a canvas tool) to show the image in a canvas: embedding it shares the file into that canvas, ' +
+      'as dropping an image into the canvas editor does. Works with browser and standard tokens.',
+    examples: [
+      'slackcli files upload ./screenshot.png',
+      'slackcli files upload ./bug-1.png ./bug-2.png --json',
+      'slackcli files upload ./screenshot.png --dry-run',
+    ],
+    json: '{ files: [{ id, name, permalink, markdown }] } in the order given.',
+    notes: [
+      'Every path is checked before anything is uploaded; a missing or empty file uploads nothing.',
+      'Until it is embedded or shared, an uploaded file is visible only to you.',
+      'Images can go in a canvas table cell: put the ![name](permalink) line in the cell.',
+    ],
   },
   download: {
     summary: 'Download the original bytes of a Slack file',
@@ -230,6 +252,12 @@ export async function confirmedOutputPath(
   return null;
 }
 
+// The canvas Markdown that embeds an uploaded file. Brackets in the name
+// would end the alt text early, so they are dropped from it.
+export function canvasImageMarkdown(name: string, permalink: string): string {
+  return `![${name.replace(/[[\]]/g, '')}](${permalink})`;
+}
+
 export function createFilesCommand(): Command {
   const files = describeCommand(new Command('files'), HELP.group);
 
@@ -306,6 +334,52 @@ export function createFilesCommand(): Command {
         process.stdout.write(result.content + (result.content.endsWith('\n') ? '' : '\n'));
       } catch (err: any) {
         failCommand(err, { json: options.json, spinner, context: 'Failed to read file' });
+      }
+    });
+
+  describeCommand(files.command('upload'), HELP.upload)
+    .argument('<paths...>', 'Local files to upload')
+    .option('--workspace <id|name>', 'Workspace to use')
+    .option('--json', 'Output in JSON format', false)
+    .option(DRY_RUN_FLAG, DRY_RUN_DESCRIPTION, false)
+    .action(async (paths: string[], options) => {
+      const spinner = ora('Checking files...').start();
+
+      try {
+        // Check every path before the first upload, so a bad one uploads nothing.
+        const checked = await Promise.all(paths.map(async (path) => ({ path, ...(await checkUploadFile(path)) })));
+        const client = await getAuthenticatedClient(options.workspace);
+
+        if (options.dryRun) {
+          spinner.stop();
+          emitDryRun(
+            await buildPreview(client, 'upload files', { kind: 'file' }, {
+              files: checked.map(({ filename, size }) => ({ name: filename, size })),
+            }),
+            options.json,
+          );
+          return;
+        }
+
+        const uploaded: Array<{ id: string; name: string; permalink: string; markdown: string }> = [];
+        for (const file of checked) {
+          spinner.text = `Uploading ${file.filename}...`;
+          const id = await client.uploadFilePrivate(file.path);
+          const info = fileFromResponse(await client.getFileInfo(id));
+          const name = info.name || file.filename;
+          const permalink = info.permalink;
+          if (!permalink) throw new CliError('unknown', `Slack returned no permalink for ${name} (${id})`);
+          uploaded.push({ id, name, permalink, markdown: canvasImageMarkdown(name, permalink) });
+        }
+
+        spinner.succeed(`Uploaded ${uploaded.length} file${uploaded.length === 1 ? '' : 's'}`);
+        if (options.json) {
+          writeJson({ files: uploaded });
+          return;
+        }
+        writeText(uploaded.map((file) => file.markdown).join('\n'));
+      } catch (err: any) {
+        failCommand(err, { json: options.json, spinner, context: 'Failed to upload files' });
       }
     });
 

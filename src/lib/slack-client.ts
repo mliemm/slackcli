@@ -922,6 +922,15 @@ export class SlackClient {
   // is sent. Returns the file id to pass to createDraft or updateDraft.
   async uploadFileForDraft(filePath: string): Promise<string> {
     this.requireBrowserAuth(DRAFT_CREATE_AUTH_MESSAGE);
+    return this.uploadFilePrivate(filePath);
+  }
+
+  // Upload a file without sharing it anywhere: completeUploadExternal with no
+  // channel_id leaves it private to the uploader. Embedding its permalink in a
+  // canvas (`![](permalink)`) then shares it into that canvas, the same silent
+  // share the canvas editor makes when an image is dropped in. Works with
+  // browser and standard tokens. Returns the new file id.
+  async uploadFilePrivate(filePath: string): Promise<string> {
     const staged = await this.stageExternalUpload({ filePath, ...(await checkUploadFile(filePath)) });
     await this.request('files.completeUploadExternal', {
       files: JSON.stringify([staged]),

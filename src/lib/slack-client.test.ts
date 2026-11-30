@@ -24,8 +24,8 @@ class TestSlackClient extends SlackClient {
   public readonly calls: Array<{ method: string; params: Record<string, unknown> }> = [];
   private uploadCounter = 0;
 
-  constructor() {
-    super({
+  constructor(config?: ConstructorParameters<typeof SlackClient>[0]) {
+    super(config ?? {
       workspace_id: 'T123',
       workspace_name: 'Test Workspace',
       auth_type: 'browser',
@@ -421,6 +421,29 @@ describe('SlackClient.uploadFileForDraft', () => {
 
     await expect(client.uploadFileForDraft('/tmp/slackcli-missing-file.png'))
       .rejects.toThrow(DRAFT_CREATE_AUTH_MESSAGE);
+  });
+});
+
+describe('SlackClient.uploadFilePrivate', () => {
+  it('uploads with a standard token too, completing without a channel', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'slackcli-private-upload-'));
+    const filePath = join(dir, 'shot.png');
+    await Bun.write(filePath, 'png bytes');
+    globalThis.fetch = (async (_input, _init) => new Response('', { status: 200 })) as typeof fetch;
+
+    try {
+      const client = new TestSlackClient({
+        workspace_id: 'T123', workspace_name: 'Test Workspace',
+        auth_type: 'standard', token: 'xoxb-test', token_type: 'bot',
+      });
+
+      expect(await client.uploadFilePrivate(filePath)).toBe('F1');
+      expect(client.calls.map((call) => call.method))
+        .toEqual(['files.getUploadURLExternal', 'files.completeUploadExternal']);
+      expect(client.calls[1]?.params).not.toHaveProperty('channel_id');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 
