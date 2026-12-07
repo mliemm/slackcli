@@ -30,6 +30,8 @@ interface RichTextList {
   indent: number;
   /** Items already numbered at this level, so "2." after a nested list stays "2.". */
   offset?: number;
+  /** 1 draws the list inside a quote bar, as Slack's composer writes a list in a quote. */
+  border?: 1;
   elements: RichTextSection[];
 }
 
@@ -38,7 +40,12 @@ interface RichTextPreformatted {
   elements: Array<{ type: 'text'; text: string }>;
 }
 
-type RichTextBlockElement = RichTextSection | RichTextList | RichTextPreformatted;
+interface RichTextQuote {
+  type: 'rich_text_quote';
+  elements: RichTextElement[];
+}
+
+type RichTextBlockElement = RichTextSection | RichTextList | RichTextPreformatted | RichTextQuote;
 
 interface RichTextBlock {
   type: 'rich_text';
@@ -328,12 +335,17 @@ function section(text: string, opts: InlineOptions = {}): RichTextSection {
 
 // One logical piece of a message that has lists: a prose line, a list item, or
 // a whole fenced code block.
+// quote marks a line typed after "> ": it is shown inside a quote bar.
 type Segment =
-  | { kind: 'prose'; text: string }
-  | { kind: 'item'; item: ListLine; raw: string }
+  | { kind: 'prose'; text: string; quote?: boolean }
+  | { kind: 'item'; item: ListLine; raw: string; quote?: boolean }
   | { kind: 'code'; text: string };
 
 const FENCE = '```';
+
+// A quoted line: ">" at the very start, then an optional space. A ">" anywhere
+// else (or "&gt;") stays text.
+const QUOTE_LINE = /^>[ \t]?(.*)$/;
 
 // Split the text into segments. A line with an odd number of ``` opens or
 // closes a fence there: text before the fence stays on its side (prose before an
@@ -345,6 +357,14 @@ function segment(text: string): Segment[] {
   for (const line of text.split('\n')) {
     const fences = line.split(FENCE).length - 1;
     if (code === null) {
+      const quoted = QUOTE_LINE.exec(line);
+      if (quoted) {
+        // A quote holds prose and list items; a fence inside it stays literal text.
+        const inner = quoted[1];
+        const item = listLine(inner);
+        segments.push(item ? { kind: 'item', item, raw: inner, quote: true } : { kind: 'prose', text: inner, quote: true });
+        continue;
+      }
       if (fences % 2 === 0) {
         const item = listLine(line);
         segments.push(item ? { kind: 'item', item, raw: line } : { kind: 'prose', text: line });
@@ -409,8 +429,11 @@ function keepInterruptedNumberingAsText(segments: Segment[]): Segment[] {
     }
     const { item } = part;
     const last = chain.length > 0 ? chain[chain.length - 1] : run.length > 0 ? run[run.length - 1] : -1;
-    const previous = last >= 0 ? (segments[last] as { kind: 'item'; item: ListLine }).item : undefined;
-    const sameLevel = item.style === 'ordered' && previous && previous.style === 'ordered' && previous.indent === item.indent;
+    const previousPart = last >= 0 ? (segments[last] as { kind: 'item'; item: ListLine; quote?: boolean }) : undefined;
+    const previous = previousPart?.item;
+    // A list inside a quote and one outside it never continue each other's count.
+    const sameLevel = item.style === 'ordered' && previous && previous.style === 'ordered' && previous.indent === item.indent
+      && Boolean(previousPart?.quote) === Boolean(part.quote);
     if (!sameLevel) {
       closeChain();
       sawProse = false;
@@ -438,13 +461,14 @@ function keepInterruptedNumberingAsText(segments: Segment[]): Segment[] {
   segments.forEach((part, index) => {
     if (part.kind !== 'item' || part.item.style !== 'ordered' || demote.has(index)) return;
     const touchesOrderedItem = (other: Segment | undefined) =>
-      other !== undefined && other.kind === 'item' && other.item.style === 'ordered' && other.item.indent === part.item.indent;
+      other !== undefined && other.kind === 'item' && other.item.style === 'ordered' && other.item.indent === part.item.indent
+      && Boolean(other.quote) === Boolean(part.quote);
     const after = segments[index + 1];
     if (!touchesOrderedItem(segments[index - 1]) && !touchesOrderedItem(after) && after !== undefined && after.kind === 'prose' && after.text.trim() !== '') {
       demote.add(index);
     }
   });
-  return segments.map((part, index) => (demote.has(index) && part.kind === 'item' ? { kind: 'prose', text: part.raw } : part));
+  return segments.map((part, index) => (demote.has(index) && part.kind === 'item' ? { kind: 'prose', text: part.raw, quote: part.quote } : part));
 }
 
 export function parseMrkdwn(input: string, opts: InlineOptions = {}): RichTextBlock[] {
@@ -458,7 +482,7 @@ export function parseMrkdwn(input: string, opts: InlineOptions = {}): RichTextBl
   // (hanging indent, numbering) instead of literal bullet characters.
   const segments = keepInterruptedNumberingAsText(segment(text));
   // Only lists and fenced blocks need more than one section.
-  if (!segments.some((part) => part.kind === 'item' || part.kind === 'code')) {
+  if (!segments.some((part) => part.kind === 'item' || part.kind === 'code' || part.quote)) {
     return [{ type: 'rich_text', elements: [section(text, opts)] }];
   }
 
@@ -468,6 +492,9 @@ export function parseMrkdwn(input: string, opts: InlineOptions = {}): RichTextBl
   const numbered = new Map<number, number>();
   const styles = new Map<number, 'bullet' | 'ordered'>();
   let prose: string[] = [];
+  // Whether the buffered prose, and the last list item, were inside a quote.
+  let proseQuote = false;
+  let lastQuote = false;
   const endRun = () => {
     numbered.clear();
     styles.clear();
@@ -476,13 +503,25 @@ export function parseMrkdwn(input: string, opts: InlineOptions = {}): RichTextBl
     if (prose.length === 0) return;
     // The line break before a list belongs to the list, as in Slack's composer.
     const body = prose.join('\n').replace(/\n$/, '');
-    if (body.length > 0 || elements.length === 0) elements.push(section(body, opts));
+    if (proseQuote) {
+      if (body.length === 0) { prose = []; endRun(); return; }
+      // Quoted lines are one rich_text_quote, the element Slack's composer writes for "> ".
+      const inline = parseInline(body, opts);
+      elements.push({ type: 'rich_text_quote', elements: inline.length > 0 ? inline : [{ type: 'text', text: '' }] });
+    } else if (body.length > 0 || elements.length === 0) {
+      elements.push(section(body, opts));
+    }
     prose = [];
     endRun();
   };
 
   for (const part of segments) {
+    const quote = part.kind !== 'code' && Boolean(part.quote);
+    // Going into or out of a quote ends the prose before it and any list run.
+    if (prose.length > 0 && quote !== proseQuote) flushProse();
+    if (part.kind === 'item' && quote !== lastQuote) endRun();
     if (part.kind === 'prose') {
+      proseQuote = quote;
       // A blank line right after a list is kept: it becomes a leading "\n" in the
       // next section, which is how Slack's composer stores the gap after a list.
       prose.push(part.text);
@@ -501,7 +540,7 @@ export function parseMrkdwn(input: string, opts: InlineOptions = {}): RichTextBl
     for (const level of [...styles.keys()]) if (level > item.indent) styles.delete(level);
 
     const last = elements.at(-1);
-    if (last?.type === 'rich_text_list' && last.style === item.style && last.indent === item.indent) {
+    if (last?.type === 'rich_text_list' && last.style === item.style && last.indent === item.indent && Boolean(last.border) === quote) {
       last.elements.push(section(item.text, opts));
     } else {
       // Slack's message view draws a list that comes back up from a nested list
@@ -520,9 +559,11 @@ export function parseMrkdwn(input: string, opts: InlineOptions = {}): RichTextBl
         ? Math.max(numbered.get(item.indent) ?? 0, Math.min(item.number, 10_000) - 1)
         : 0;
       if (before > 0) list.offset = before;
+      if (quote) list.border = 1;
       elements.push(list);
     }
 
+    lastQuote = quote;
     styles.set(item.indent, item.style);
     if (item.style === 'ordered') {
       // The number this item is shown with: the list's offset plus its position.
@@ -548,7 +589,7 @@ export function listBlocksFor(text: string): RichTextBlock[] | undefined {
   // also needs blocks: chat.update with parse=none stores it as plain, unclickable text.
   const blocks = parseMrkdwn(text, { linkUrls: true });
   const needsBlocks = blocks[0].elements.some(
-    (element) => element.type === 'rich_text_list' || JSON.stringify(element).includes('"type":"link"'),
+    (element) => element.type === 'rich_text_list' || element.type === 'rich_text_quote' || JSON.stringify(element).includes('"type":"link"'),
   );
   return needsBlocks ? blocks : undefined;
 }
